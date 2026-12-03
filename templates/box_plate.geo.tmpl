@@ -1,0 +1,41 @@
+// Rigid box with a rigid perforated plate spanning the full cross-section (axis x). Units: metres.
+// The plate is a solid slab with round through-holes along x; it is cut out of the air, so the air is
+// one connected volume joined through the holes. All plate surfaces form the group "object".
+SetFactory("OpenCASCADE");
+Box(1) = {0, 0, 0, ${L}, ${W}, ${H}};
+Box(2) = {${X0} - ${T} / 2, 0, 0, ${T}, ${W}, ${H}};
+${HOLES}
+BooleanDifference(100) = { Volume{2}; Delete; }{ Volume{${HOLE_IDS}}; Delete; };
+BooleanDifference(101) = { Volume{1}; Delete; }{ Volume{100}; Delete; };
+//+
+// Plate surfaces = every surface lying inside the plate's x-slab (front and back faces, hole walls).
+// The source (x = L) and the box end (x = 0) are outside the slab, which is checked by the driver.
+eps = 1e-6;
+src[] = Surface In BoundingBox{${L} - eps, -eps, -eps, ${L} + eps, ${W} + eps, ${H} + eps};
+obj[] = Surface In BoundingBox{${X0} - ${T} / 2 - eps, -eps, -eps, ${X0} + ${T} / 2 + eps, ${W} + eps, ${H} + eps};
+all[] = Surface In BoundingBox{-eps, -eps, -eps, ${L} + eps, ${W} + eps, ${H} + eps};
+wall[] = all[];
+wall[] -= src[];
+wall[] -= obj[];
+vol[] = Volume In BoundingBox{-eps, -eps, -eps, ${L} + eps, ${W} + eps, ${H} + eps};
+Physical Surface("source", 4) = src[];
+Physical Surface("wall", 5) = wall[];
+Physical Surface("object", 7) = obj[];
+Physical Volume("air", 6) = vol[];
+//+
+// Local refinement near the plate so the holes and the plate thickness are resolved.
+Field[1] = Distance;
+Field[1].SurfacesList = {obj[]};
+Field[1].Sampling = 100;
+Field[2] = Threshold;
+Field[2].InField = 1;
+Field[2].SizeMin = ${LOCAL_SIZE};
+Field[2].SizeMax = ${MESH_SIZE};
+Field[2].DistMin = 0;
+Field[2].DistMax = ${LOCAL_DIST};
+Background Field = 2;
+Mesh.CharacteristicLengthMax = ${MESH_SIZE};
+Mesh.ElementOrder = 1;
+Mesh.RecombineAll = 0;
+Mesh.Recombine3DAll = 0;
+Mesh.MshFileVersion = 2.2;

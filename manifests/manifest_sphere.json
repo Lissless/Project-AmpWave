@@ -1,0 +1,50 @@
+{
+  "runs": [
+    {
+      "units": "m",
+      "box": {
+        "L": 1.0,
+        "W": 0.5,
+        "H": 0.5
+      },
+      "frequency_hz": 150,
+      "source_pa": 1.0,
+      "air": {
+        "density": 1.204,
+        "bulk_modulus": 141855.0
+      },
+      "mesh": {
+        "elements_per_quarter_wavelength": 10,
+        "edge_factor": 2.3
+      },
+      "probes": {
+        "behind": [
+          0.2,
+          0.25,
+          0.25
+        ],
+        "front": [
+          0.8,
+          0.25,
+          0.25
+        ],
+        "corner": [
+          0.1,
+          0.1,
+          0.1
+        ]
+      },
+      "name": "box_sphere_r0.1_150Hz",
+      "object": {
+        "type": "sphere",
+        "center": [
+          0.5,
+          0.25,
+          0.25
+        ],
+        "radius": 0.1,
+        "material": "rigid"
+      }
+    }
+  ]
+}

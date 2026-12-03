@@ -1,0 +1,22 @@
+# results and run output (large, local)
+runs/*
+!runs/.gitkeep
+gui_jobs/
+plots/
+summary.csv
+sweep_*/
+
+# the user's own meshes and materials: local only (may be restricted data)
+meshes_user/*
+!meshes_user/.gitkeep
+materials_user/*
+!materials_user/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+
+# secrets and machine files
+.env
+*.pem
+.DS_Store

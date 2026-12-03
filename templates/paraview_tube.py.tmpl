@@ -1,0 +1,244 @@
+"""ParaView scene for one Project Ampwave impedance-tube run. Written automatically with the run by
+Project_Ampwave (paraview_script.py). It needs only ParaView and the run's result files.
+
+Use it in the ParaView window:  Tools > Python Script Editor, File > Open this file, Run. Then press Play.
+Use it without a window (pictures only):
+    pvpython <this file> --png picture.png
+    pvpython <this file> --frames 24 <folder>      (one cycle of the sound)
+    pvpython <this file> --sweep <folder>          (one picture per frequency)
+
+What you see
+  * a slice through the tube along its axis, coloured by the pressure;
+  * foam layers as translucent brown volumes (the air gaps are just air), the inlet end as a pale red face, and the two
+    microphones as small blue points on the axis (the nearer one to the sample is the one at CONFIG["mic_near_y"]).
+
+Two ways to look at the result, set by CONFIG["mode"]:
+  "phase"      one frequency (CONFIG["frequency_hz"]); the time 0 to 1 is one full cycle of the sound. Used for runs with
+               layers, which have one result file per frequency. Change the frequency with set_frequency(hz) in the
+               ParaView Python Shell, or edit CONFIG["frequency_hz"] and Run again.
+  "frequency"  the empty tube: one result file holds every frequency, and the animation steps through them, showing the
+               pressure at phase 0 (the real part). The colour range follows each frequency.
+A harmonic run is not a travelling wave: the pattern in the tube keeps its shape and changes sign twice per cycle.
+Not checked: running this file inside the ParaView window (only with pvpython, writing pictures).
+"""
+import glob
+import os
+import sys
+from paraview.simple import *
+
+@@CONFIG@@
+
+# The result files normally sit in results_hdf5/ next to this script; use those copies if they are there, so the run
+# folder can be moved. Otherwise the full paths above are used.
+try:
+    _here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results_hdf5")
+    CONFIG["files"] = [[f, (os.path.join(_here, os.path.basename(p)) if os.path.exists(os.path.join(_here, os.path.basename(p))) else p)]
+                       for f, p in CONFIG["files"]]
+except NameError:               # __file__ is not defined in some ParaView script editors
+    pass
+
+# --- command line (only used with pvpython; the ParaView window passes nothing) ---
+out_png, frames_dir, n_out, sweep_dir = None, None, 0, None
+try:
+    argv = list(sys.argv[1:])
+except Exception:
+    argv = []
+if "--png" in argv:
+    out_png = argv[argv.index("--png") + 1]
+if "--frames" in argv:
+    n_out = int(argv[argv.index("--frames") + 1])
+    frames_dir = argv[argv.index("--frames") + 2]
+if "--sweep" in argv:
+    sweep_dir = argv[argv.index("--sweep") + 1]
+
+
+def _load_plugin():
+    names = [CONFIG.get("plugin")] if CONFIG.get("plugin") else []
+    if os.environ.get("AMPWAVE_CFSREADER"):
+        names.append(os.environ["AMPWAVE_CFSREADER"])
+    for pattern in ("/Applications/ParaView-*.app/Contents/Plugins/CFSReader/CFSReader.so",
+                    "/opt/ParaView*/lib/paraview-*/plugins/CFSReader/CFSReader.so",
+                    "/usr/lib/*/paraview-*/plugins/CFSReader/CFSReader.so"):
+        names += sorted(glob.glob(pattern), reverse=True)
+    for n in names:
+        if n and os.path.exists(n):
+            LoadPlugin(n, ns=globals())
+            return n
+    print("CFSReader plugin not found. In ParaView: Tools > Manage Plugins > Load New, choose CFSReader.so, "
+          "then run this script again.")
+    return None
+
+
+_load_plugin()
+
+PHASE = CONFIG["mode"] == "phase"
+_readers = []                                   # (reader, regions) for every reader, so set_frequency can switch all of them
+
+
+def _file_for(hz):
+    return min(CONFIG["files"], key=lambda fp: abs(fp[0] - hz))
+
+
+def _reader(regions, groups=()):
+    r = OpenDataFile(_file_for(CONFIG["frequency_hz"])[1])
+    r.UpdatePipelineInformation()
+    r.Regions = list(regions)
+    r.NodalGroups = list(groups)
+    if PHASE:
+        r.AnimateHarmonicModalResults = 1        # makes the "acouPressure" array that follows the phase (0 to 1)
+    _readers.append((r, list(regions)))
+    return r
+
+
+view = GetActiveViewOrCreate("RenderView")
+view.OrientationAxesVisibility = 1
+view.UseColorPaletteForBackground = 0
+view.Background = [0.12, 0.12, 0.14]
+
+# --- slice along the tube's axis (through the air and the foam), coloured by the pressure ---
+air = _reader(CONFIG["slice_regions"])
+sl = Slice(Input=air)
+sl.SliceType = "Plane"
+sl.SliceType.Origin = CONFIG["slice_origin"]
+sl.SliceType.Normal = CONFIG["slice_normal"]
+d = Show(sl, view)
+array = "acouPressure" if PHASE else "acouPressureReal"
+ColorBy(d, ("POINTS", array))
+lut = GetColorTransferFunction(array)
+lut.ApplyPreset("Cool to Warm", True)
+
+
+def _rescale():
+    """Phase mode: a fixed colour range, plus and minus the largest pressure at this frequency."""
+    air.UpdatePipeline(0.0)
+    rngs = [air.PointData["acouPressureReal"].GetRange(), air.PointData["acouPressureImag"].GetRange()]
+    top = max(abs(v) for r_ in rngs for v in r_) or 1.0
+    lut.RescaleTransferFunction(-top, top)
+
+
+if PHASE:
+    _rescale()
+    lut.AutomaticRescaleRangeMode = "Never"
+else:
+    lut.AutomaticRescaleRangeMode = "Grow and update every timestep"
+d.SetScalarBarVisibility(view, True)
+bar = GetScalarBar(lut, view)
+bar.Title = "Pressure (Pa)" if PHASE else "Pressure at phase 0 (Pa)"
+bar.ComponentTitle = ""
+bar.TitleFontSize = 14
+bar.LabelFontSize = 12
+bar.ScalarBarLength = 0.5
+bar.WindowLocation = "Lower Left Corner"
+
+# --- foam layers: translucent volumes ---
+for region in CONFIG["foam_regions"]:
+    f = Show(_reader([region]), view)
+    f.ColorArrayName = ["POINTS", ""]
+    f.AmbientColor = f.DiffuseColor = [0.8, 0.7, 0.45]
+    f.Representation = "Surface"
+    f.Opacity = 0.35
+
+# --- the inlet face (where the pressure is set) ---
+inl = Show(_reader(["inlet"]), view)
+inl.ColorArrayName = ["POINTS", ""]
+inl.AmbientColor = inl.DiffuseColor = [1.0, 0.45, 0.4]
+inl.Representation = "Surface"
+inl.Opacity = 0.5
+
+# --- the two microphones, on the axis ---
+for y in (CONFIG["mic_far_y"], CONFIG["mic_near_y"]):
+    m = Sphere(Center=[0.0, y, 0.0], Radius=0.0025)
+    md = Show(m, view)
+    md.ColorArrayName = ["POINTS", ""]
+    md.AmbientColor = md.DiffuseColor = [0.2, 0.5, 1.0]
+
+# --- title ---
+title = Text(Text="")
+td = Show(title, view)
+td.WindowLocation = "Upper Left Corner"
+td.FontSize = 14
+if not PHASE:
+    clock = AnnotateTimeFilter(Input=air)
+    clock.Format = CONFIG["run_name"] + "   {time:.0f} Hz   (pressure at phase 0)"
+    cd = Show(clock, view)
+    cd.WindowLocation = "Upper Left Corner"
+    cd.FontSize = 14
+    title.Text = ""
+else:
+    title.Text = "%s   %g Hz   (one cycle)" % (CONFIG["run_name"], _file_for(CONFIG["frequency_hz"])[0])
+
+# --- camera: the tube lies along y; look at it from the side with y running left to right ---
+L = CONFIG["length"]
+cam = GetActiveCamera()
+cam.SetFocalPoint(0.0, L / 2.0, 0.0)
+cam.SetPosition(0.0, L / 2.0, 0.6 * L + 0.3)
+cam.SetViewUp(-1.0, 0.0, 0.0)
+view.ResetCamera(False)
+cam.Dolly(2.2)                                   # the tube is long and thin: fill the picture
+
+
+def set_frequency(hz):
+    """Phase mode only: show the result of the frequency nearest to hz (use in the ParaView Python Shell)."""
+    f, path = _file_for(hz)
+    CONFIG["frequency_hz"] = f
+    for r, regions in _readers:
+        r.FileName = path
+        r.UpdatePipelineInformation()
+        r.Regions = regions                      # a new file resets the reader's choices; set them again
+        r.NodalGroups = []
+        r.AnimateHarmonicModalResults = 1
+    _rescale()
+    title.Text = "%s   %g Hz   (one cycle)" % (CONFIG["run_name"], f)
+    Render(view)
+    print("showing %g Hz" % f)
+
+
+scene = GetAnimationScene()
+if PHASE:
+    scene.PlayMode = "Sequence"
+    scene.StartTime = 0.0
+    scene.EndTime = 1.0
+    scene.NumberOfFrames = CONFIG["n_frames"]
+    scene.AnimationTime = 0.0
+else:
+    scene.UpdateAnimationUsingDataTimeSteps()
+    scene.PlayMode = "Snap To TimeSteps"
+    scene.AnimationTime = air.TimestepValues[0] if len(air.TimestepValues) else 0.0
+Render(view)
+
+if out_png or n_out or sweep_dir:
+    view.ViewSize = [1100, 320]
+SIZE = [1100, 320]
+if n_out and PHASE:
+    os.makedirs(frames_dir, exist_ok=True)
+    for i in range(n_out):
+        scene.AnimationTime = i / float(n_out)         # phase 0 to just under 1 = one full cycle
+        Render(view)
+        SaveScreenshot(os.path.join(frames_dir, "frame_%03d.png" % i), view, ImageResolution=SIZE)
+    print("wrote", n_out, "frames to", frames_dir)
+elif sweep_dir:
+    os.makedirs(sweep_dir, exist_ok=True)
+    if PHASE:                                          # one result file per frequency
+        for i, (f, _) in enumerate(CONFIG["files"]):
+            set_frequency(f)
+            scene.AnimationTime = 0.0
+            Render(view)
+            SaveScreenshot(os.path.join(sweep_dir, "freq_%03d_%gHz.png" % (i, f)), view, ImageResolution=SIZE)
+    else:                                              # one file, every frequency a time step
+        steps = list(air.TimestepValues)
+        for i, t in enumerate(steps):
+            scene.AnimationTime = t
+            Render(view)
+            SaveScreenshot(os.path.join(sweep_dir, "freq_%03d_%.0fHz.png" % (i, t)), view, ImageResolution=SIZE)
+    print("wrote the frequency pictures to", sweep_dir)
+elif n_out:
+    print("--frames is for runs with a sample; use --sweep for this run")
+elif out_png:
+    SaveScreenshot(out_png, view, ImageResolution=SIZE)
+    print("wrote", out_png)
+else:
+    print("Ready for", CONFIG["run_name"], ("(press Play for one cycle; set_frequency(hz) to change frequency)" if PHASE
+          else "(press Play to step through the frequencies)"))
+if out_png or n_out or sweep_dir:                # command-line pictures are done; leave without ParaView's slow, sometimes noisy shutdown
+    sys.stdout.flush()
+    os._exit(0)

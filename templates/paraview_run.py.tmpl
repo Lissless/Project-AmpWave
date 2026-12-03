@@ -1,0 +1,175 @@
+"""ParaView scene and animation for one Project Ampwave run. Written automatically with the run by
+Project_Ampwave (paraview_script.py). It needs only ParaView and the run's result file.
+
+Use it in the ParaView window:  Tools > Python Script Editor, File > Open this file, Run.
+Then press Play (the time runs 0 to 1 = one full cycle of the pressure; the scene is set to play 0 to 1 in
+CONFIG["n_frames"] steps).
+Use it without a window (pictures only):
+    pvpython <this file> --png picture.png
+    pvpython <this file> --frames 24 <folder>
+
+What you see
+  * a slice through the air, coloured by the pressure at the current phase, fixed range +-CONFIG["range_pa"] Pa
+    (chosen from this run's own result, ignoring the nodes right next to point sources, which are singular);
+  * the object: a rigid object as a grey surface; a foam object or layer as a translucent grey volume, with the
+    foam included in the slice;
+  * point sources as red points, or the plane-wave source face as a pale red face.
+A harmonic run is one frequency, so this is one cycle of the sound, not a wave travelling in time. In a closed
+hard-walled box the pattern is a standing wave: it keeps its shape and flips sign every half cycle.
+To move the slice or change the colour range, edit CONFIG below (slice_origin must stay inside the box,
+CONFIG["box"]) and Run the script again. Moving the slice by dragging its plane in the view and pressing Apply has
+lost the animation in use; editing slice_origin and running again works.
+Not checked: running this file inside the ParaView window (the menu names come from a screenshot).
+"""
+import glob
+import os
+import sys
+from paraview.simple import *
+
+@@CONFIG@@
+
+# The result file normally sits in results_hdf5/ next to this script; use that copy if it is there, so the
+# run folder can be moved. Otherwise the full path above is used.
+try:
+    _near = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results_hdf5", CONFIG["stem"] + ".cfs")
+    if os.path.exists(_near):
+        CONFIG["cfs_file"] = _near
+except NameError:               # __file__ is not defined in some ParaView script editors
+    pass
+
+# --- command line (only used with pvpython; the ParaView window passes nothing) ---
+out_png, frames_dir, n_out = None, None, 0
+try:
+    argv = list(sys.argv[1:])
+except Exception:
+    argv = []
+if "--png" in argv:
+    out_png = argv[argv.index("--png") + 1]
+if "--frames" in argv:
+    n_out = int(argv[argv.index("--frames") + 1])
+    frames_dir = argv[argv.index("--frames") + 2]
+
+# --- the CFSReader plugin (ParaView needs it to open .cfs files) ---
+def _load_plugin():
+    names = [CONFIG.get("plugin")] if CONFIG.get("plugin") else []
+    if os.environ.get("AMPWAVE_CFSREADER"):
+        names.append(os.environ["AMPWAVE_CFSREADER"])
+    for pattern in ("/Applications/ParaView-*.app/Contents/Plugins/CFSReader/CFSReader.so",
+                    "/opt/ParaView*/lib/paraview-*/plugins/CFSReader/CFSReader.so",
+                    "/usr/lib/*/paraview-*/plugins/CFSReader/CFSReader.so"):
+        names += sorted(glob.glob(pattern), reverse=True)
+    for n in names:
+        if n and os.path.exists(n):
+            LoadPlugin(n, ns=globals())
+            return n
+    print("CFSReader plugin not found. In ParaView: Tools > Manage Plugins > Load New, choose CFSReader.so, "
+          "then run this script again.")
+    return None
+
+
+_load_plugin()
+
+
+def _reader(regions, groups):
+    r = OpenDataFile(CONFIG["cfs_file"])
+    r.UpdatePipelineInformation()
+    r.Regions = regions
+    r.NodalGroups = groups
+    return r
+
+
+view = GetActiveViewOrCreate("RenderView")
+view.OrientationAxesVisibility = 1
+view.UseColorPaletteForBackground = 0
+view.Background = [0.12, 0.12, 0.14]
+
+# --- slice through the air (and the foam, if any), coloured by the pressure at the current phase ---
+air = _reader(CONFIG["slice_regions"], [])
+air.AnimateHarmonicModalResults = 1          # makes the "acouPressure" array that follows the phase (0 to 1)
+sl = Slice(Input=air)
+sl.SliceType = "Plane"
+sl.SliceType.Origin = CONFIG["slice_origin"]
+sl.SliceType.Normal = CONFIG["slice_normal"]
+d = Show(sl, view)
+d.Opacity = CONFIG["slice_opacity"]
+ColorBy(d, ("POINTS", "acouPressure"))
+lut = GetColorTransferFunction("acouPressure")
+lut.ApplyPreset("Cool to Warm", True)
+lut.RescaleTransferFunction(-CONFIG["range_pa"], CONFIG["range_pa"])
+lut.AutomaticRescaleRangeMode = "Never"
+d.SetScalarBarVisibility(view, True)
+bar = GetScalarBar(lut, view)
+bar.Title = "Pressure (Pa)"
+bar.ComponentTitle = ""
+bar.TitleFontSize = 14
+bar.LabelFontSize = 12
+bar.ScalarBarLength = 0.4
+bar.WindowLocation = "Lower Left Corner"     # off to the side so it cannot hide a source
+
+# --- the object ---
+if CONFIG["object_region"]:                    # rigid object: its surface
+    o = Show(_reader([CONFIG["object_region"]], []), view)
+    o.ColorArrayName = ["POINTS", ""]
+    o.AmbientColor = o.DiffuseColor = [0.75, 0.75, 0.75]
+    o.Representation = "Surface"
+if CONFIG["foam_region"]:                      # foam object or layer: a translucent volume
+    f = Show(_reader([CONFIG["foam_region"]], []), view)
+    f.ColorArrayName = ["POINTS", ""]
+    f.AmbientColor = f.DiffuseColor = [0.8, 0.7, 0.45]
+    f.Representation = "Surface"
+    f.Opacity = 0.25
+
+# --- where the sound comes from ---
+if CONFIG["source_groups"]:                    # point sources: one vertex each
+    s = Show(_reader([], CONFIG["source_groups"]), view)
+    s.ColorArrayName = ["POINTS", ""]
+    s.Representation = "Points"
+    s.PointSize = 22
+    s.RenderPointsAsSpheres = 1
+    s.AmbientColor = s.DiffuseColor = [1.0, 0.15, 0.1]
+if CONFIG["source_face"]:                      # plane-wave source: the end face at x = L
+    sf = Show(_reader(["source"], []), view)
+    sf.ColorArrayName = ["POINTS", ""]
+    sf.AmbientColor = sf.DiffuseColor = [1.0, 0.45, 0.4]
+    sf.Representation = "Surface"
+    sf.Opacity = 0.5
+
+# --- title ---
+title = Text(Text="%s   %g Hz" % (CONFIG["run_name"], CONFIG["frequency_hz"]))
+td = Show(title, view)
+td.WindowLocation = "Upper Left Corner"
+td.FontSize = 14
+
+# --- camera ---
+cx, cy, cz = [v / 2.0 for v in CONFIG["box"]]
+span = max(CONFIG["box"])
+cam = GetActiveCamera()
+cam.SetFocalPoint(cx, cy, cz)
+cam.SetPosition(cx + 1.0 * span, cy - 1.0 * span, cz + 0.8 * span)
+cam.SetViewUp(0, 0, 1)
+view.ResetCamera(False)
+
+# --- the animation: one cycle of the pressure, 0 to 1, played as a sequence ---
+scene = GetAnimationScene()
+scene.PlayMode = "Sequence"
+scene.StartTime = 0.0
+scene.EndTime = 1.0
+scene.NumberOfFrames = CONFIG["n_frames"]
+scene.AnimationTime = 0.0
+Render(view)
+
+if out_png or n_out:
+    view.ViewSize = [1000, 650]                # saved pictures: a real size, so text is not upscaled
+if n_out:
+    os.makedirs(frames_dir, exist_ok=True)
+    for i in range(n_out):
+        scene.AnimationTime = i / float(n_out)  # phase 0 to just under 1 = one full cycle
+        Render(view)
+        SaveScreenshot(os.path.join(frames_dir, "frame_%03d.png" % i), view, ImageResolution=[1000, 650])
+    print("wrote", n_out, "frames to", frames_dir)
+elif out_png:
+    SaveScreenshot(out_png, view, ImageResolution=[1000, 650])
+    print("wrote", out_png)
+else:
+    print("Ready: press Play to see one cycle of the sound for", CONFIG["run_name"])
+    print("To move the slice, edit slice_origin in CONFIG (inside the box) and run this script again.")

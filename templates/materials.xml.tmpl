@@ -1,0 +1,19 @@
+<cfsMaterialDataBase xmlns="http://www.cfs++.org/material"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+<material name = "air">
+    <acoustic>
+        <density>
+            <linear>
+                <real>${RHO}</real>
+            </linear>
+        </density>
+        <compressionModulus>
+            <linear>
+                <real>${K}</real>
+            </linear>
+        </compressionModulus>
+    </acoustic>
+</material>
+
+${EXTRA_MATERIALS}</cfsMaterialDataBase>

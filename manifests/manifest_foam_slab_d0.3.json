@@ -1,0 +1,124 @@
+{
+  "runs": [
+    {
+      "name": "foam_slab_light_d0.3_150Hz",
+      "units": "m",
+      "box": {
+        "L": 1.0,
+        "W": 0.1,
+        "H": 0.1
+      },
+      "frequency_hz": 150,
+      "source_pa": 1.0,
+      "air": {
+        "density": 1.204,
+        "bulk_modulus": 141855.0
+      },
+      "mesh": {
+        "elements_per_quarter_wavelength": 10,
+        "edge_factor": 2.3
+      },
+      "foam_slab": {
+        "thickness": 0.3,
+        "material": "foam_light"
+      },
+      "probes": {
+        "in_foam": [
+          0.15,
+          0.05,
+          0.05
+        ],
+        "just_outside": [
+          0.45,
+          0.05,
+          0.05
+        ],
+        "far": [
+          0.8,
+          0.05,
+          0.05
+        ]
+      }
+    },
+    {
+      "name": "foam_slab_medium_d0.3_150Hz",
+      "units": "m",
+      "box": {
+        "L": 1.0,
+        "W": 0.1,
+        "H": 0.1
+      },
+      "frequency_hz": 150,
+      "source_pa": 1.0,
+      "air": {
+        "density": 1.204,
+        "bulk_modulus": 141855.0
+      },
+      "mesh": {
+        "elements_per_quarter_wavelength": 10,
+        "edge_factor": 2.3
+      },
+      "foam_slab": {
+        "thickness": 0.3,
+        "material": "foam_medium"
+      },
+      "probes": {
+        "in_foam": [
+          0.15,
+          0.05,
+          0.05
+        ],
+        "just_outside": [
+          0.45,
+          0.05,
+          0.05
+        ],
+        "far": [
+          0.8,
+          0.05,
+          0.05
+        ]
+      }
+    },
+    {
+      "name": "foam_slab_dense_d0.3_150Hz",
+      "units": "m",
+      "box": {
+        "L": 1.0,
+        "W": 0.1,
+        "H": 0.1
+      },
+      "frequency_hz": 150,
+      "source_pa": 1.0,
+      "air": {
+        "density": 1.204,
+        "bulk_modulus": 141855.0
+      },
+      "mesh": {
+        "elements_per_quarter_wavelength": 10,
+        "edge_factor": 2.3
+      },
+      "foam_slab": {
+        "thickness": 0.3,
+        "material": "foam_dense"
+      },
+      "probes": {
+        "in_foam": [
+          0.15,
+          0.05,
+          0.05
+        ],
+        "just_outside": [
+          0.45,
+          0.05,
+          0.05
+        ],
+        "far": [
+          0.8,
+          0.05,
+          0.05
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+<cfsSimulation xmlns="http://www.cfs++.org/simulation"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+
+  <fileFormats>
+    <input>
+      <gmsh fileName="${MESH_FILE}"/>
+    </input>
+    <output>
+      <hdf5 />
+      <text />
+    </output>
+    <materialData file="materials.xml" format="xml"/>
+  </fileFormats>
+
+  <domain geometryType="3d">
+    <regionList>
+      <region name="air" material="air"></region>
+${DOMAIN_FOAM}    </regionList>
+  </domain>
+
+  <sequenceStep index="1">
+    <analysis>
+      <harmonic>
+        <numFreq>1</numFreq>
+        <startFreq>${FREQ}</startFreq>
+        <stopFreq>${FREQ}</stopFreq>
+        <sampling>linear</sampling>
+      </harmonic>
+    </analysis>
+    <pdeList>
+      <acoustic formulation="acouPressure">
+        <regionList>
+          <region name="air" />
+${PDE_FOAM}        </regionList>
+        <bcsAndLoads>
+${LOADS}
+        </bcsAndLoads>
+        <storeResults>
+          <nodeResult type="acouPressure">
+            <allRegions />
+          </nodeResult>
+        </storeResults>
+      </acoustic>
+    </pdeList>
+  </sequenceStep>
+</cfsSimulation>

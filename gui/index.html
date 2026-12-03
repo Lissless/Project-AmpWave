@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Ampwave</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Project Ampwave</h1>
+  <p class="sub">Set up one environment, add one or more objects, check, and run. Each object is run in turn in the same environment. Runs on this computer only. Foam values are illustrative, not measured.</p>
+</header>
+
+<main>
+  <div id="form-lock" class="notice wide" hidden>
+    <p><strong>The form is locked.</strong> Your manifest holds things the form cannot show, so changing the form would drop them:</p>
+    <ul id="form-lock-list"></ul>
+    <p class="hint">Edit the manifest text instead, or discard the items above and go back to the form.</p>
+    <button id="form-reset" type="button" class="small">Discard these and use the form</button>
+  </div>
+
+  <section class="card" id="env-card">
+    <h2>1. Environment</h2>
+    <p class="hint">Shared by every object below.</p>
+
+    <label>Environment
+      <select data-key="environment_type">
+        <option value="box">Box (set the size yourself)</option>
+        <option value="impedance_tube">Impedance tube (fixed geometry)</option>
+      </select>
+    </label>
+    <label>Run series name <span class="hint">(optional)</span>
+      <input data-key="series" type="text" autocomplete="off" placeholder="for example foam_study_1">
+    </label>
+    <p class="hint">All results of this run are grouped in one folder, <code>runs/&lt;series name&gt;/</code>, with a subfolder for each object. Blank: each object gets its own folder in <code>runs/</code>. Letters, digits, <code>_</code>, <code>.</code> and <code>-</code> only.</p>
+
+    <div id="tube-info" class="notice" hidden>
+      <p><strong>Impedance tube.</strong> A circular air tube, 463.8 mm long and 39.8 mm across (the dimensions of the engineer's tube), meshed here. The inlet (one end) is a pressure source, the wall and the far end are rigid. Two microphones sit on the axis 31.75 mm apart (at 264.64 mm and 296.39 mm from the inlet); the layers sit against the far end. You choose the frequencies, the source pressure, the mesh size and the layers.</p>
+      <p class="hint">With no layers the tube is <strong>empty</strong>, so the absorption comes out as 0 (true for any lossless tube). Absorption is valid from about 541 Hz to 4865 Hz.</p>
+      <p class="hint">Or choose <strong>Uploaded mesh</strong> under Tube: the geometry is then your own mesh of the tube with the sample already in it, and you pick the sample's material from the library.</p>
+    </div>
+    <div id="tube-controls" hidden>
+      <label>Tube
+        <select data-key="tube_source">
+          <option value="builtin">Built-in tube (meshed here, with layers)</option>
+          <option value="mesh">Uploaded mesh (a tube with the sample already in it)</option>
+        </select>
+      </label>
+      <div id="tube-builtin">
+        <label>Mesh size (mm) <input data-key="tube_mesh_mm" type="text" inputmode="decimal"></label>
+        <p class="hint">One mesh serves the whole sweep, so it must suit the highest frequency. 3 mm takes about a minute for 100 frequencies; 2 mm about ten minutes and is closer to the exact answer.</p>
+      </div>
+    </div>
+
+    <fieldset id="box-fieldset">
+      <legend>Box (metres)</legend>
+      <div class="row3">
+        <label>Length L <input data-key="L" type="text" inputmode="decimal"></label>
+        <label>Width W <input data-key="W" type="text" inputmode="decimal"></label>
+        <label>Height H <input data-key="H" type="text" inputmode="decimal"></label>
+      </div>
+      <p class="hint">The walls are rigid (hard). With the plane-wave source, the source is the end face at x = L.</p>
+    </fieldset>
+
+    <label id="freq-mode-label">Frequency
+      <select data-key="frequency_mode">
+        <option value="single">One frequency</option>
+        <option value="sweep">Sweep: a range of frequencies</option>
+      </select>
+    </label>
+    <div id="freq-single">
+      <label>Frequency (Hz) <input data-key="frequency_hz" type="text" inputmode="decimal"></label>
+    </div>
+    <div id="freq-sweep" hidden>
+      <div class="row3">
+        <label>Start (Hz) <input data-key="freq_start" type="text" inputmode="decimal"></label>
+        <label>Stop (Hz) <input data-key="freq_stop" type="text" inputmode="decimal"></label>
+        <label>Step (Hz) <input data-key="freq_step" type="text" inputmode="decimal"></label>
+      </div>
+      <p class="hint" id="sweep-count"></p>
+      <p class="hint" id="sweep-object-hint">Every object is run once for each frequency, one after another, each with its own mesh (the mesh gets finer as the frequency rises, so the high end costs most). The results of each object are collected in one CSV and one plot. Use a run series name to keep the runs together.</p>
+    </div>
+
+    <fieldset>
+      <legend>Sound source</legend>
+      <label id="source-type-label">Type
+        <select data-key="source_mode">
+          <option value="plane">Plane wave from the end face (x = L)</option>
+          <option value="point">Point sources in the room</option>
+        </select>
+      </label>
+      <div id="plane-source">
+        <label>Source pressure (Pa) <input data-key="source_pa" type="text" inputmode="decimal"></label>
+        <p class="hint">A uniform pressure on the end face at x = L. Sound travels along the box.</p>
+      </div>
+      <div id="point-sources" hidden>
+        <div id="source-list"></div>
+        <div class="actions"><button id="add-source" type="button" class="small">+ Add source</button></div>
+        <p class="hint">Each source is a point in the air. Strength is the pressure amplitude the source would make 1 m away in free space (Pa). Phase is in degrees; all sources run together at the frequency above. The box is a closed room with hard walls and no loss, so it rings at its natural frequencies. Keep probes and objects a few mesh sizes away from a source.</p>
+      </div>
+    </fieldset>
+
+    <details id="mesh-details">
+      <summary>Mesh and probes (advanced)</summary>
+      <div class="row2">
+        <label>Elements per quarter wavelength <input data-key="elements_per_quarter_wavelength" type="text" inputmode="numeric"></label>
+        <label>Edge factor <input data-key="edge_factor" type="text" inputmode="decimal"></label>
+      </div>
+      <label>Probe points <span class="hint">(one per line: name x y z; blank = behind, front and corner defaults)</span>
+        <textarea data-key="probes" rows="4" spellcheck="false" placeholder="behind 0.2 0.25 0.25"></textarea>
+      </label>
+      <p class="hint">The same probe points are used for every object, so their values can be compared.</p>
+    </details>
+  </section>
+
+  <div class="stack">
+  <section class="card" id="layers-card" hidden>
+    <h2>2. Layers</h2>
+    <p class="hint">Optional: no layers is the empty tube. Layers run from the microphone side (Layer 1) to the rigid far end (last layer). Use "Air gap" for a gap, for example 40 mm of light foam with a 20 mm gap behind it. With layers every frequency is its own solve on the same mesh, and the absorption is compared with the exact value for the same stack. Foam values are illustrative, not measured.</p>
+    <div id="layer-list"></div>
+    <div class="actions">
+      <button id="add-layer" type="button" class="small">+ Add layer</button>
+    </div>
+    <p class="hint" id="layers-total"></p>
+  </section>
+
+  <section class="card" id="mesh-card" hidden>
+    <h2>2. Uploaded mesh</h2>
+    <p class="hint">Use a mesh of the whole tube with the sample already in it (an ANSYS-style <code>.cdb</code>, for example from Cubit). It must be in metres, be the project's tube (axis y, radius 19.9 mm, inlet face at y = 0), hold only 8-node hexahedra, and contain three named groups spelled exactly: <code>Air</code> (the air elements), <code>Sample</code> (the sample elements) and <code>source</code> (the nodes of the inlet face). Choose the material of the Sample from the materials library (a foam or a table material). The whole sweep is one solve on your mesh; it is not remeshed, so its element size is yours.</p>
+    <h3 class="layers-title">Add a mesh</h3>
+    <label>Name <input id="mesh-name" type="text" autocomplete="off" placeholder="for example flatface"></label>
+    <div class="tile-grid single">
+      <label class="file-tile" id="tile-mesh">
+        <span class="tile-title">Tube mesh</span>
+        <span class="tile-unit">a <code>.cdb</code> file &middot; groups Air, Sample, source</span>
+        <span class="tile-file" id="meshfile">Click to choose, or drop a file here</span>
+        <button type="button" class="tile-clear small" id="meshclear" hidden>Remove</button>
+        <input id="mesh-file" type="file" accept=".cdb,.txt,text/plain">
+      </label>
+    </div>
+    <p id="mesh-check" class="hint"></p>
+    <div class="actions"><button id="mesh-add" type="button" disabled>Add mesh</button></div>
+    <p id="mesh-message" class="hint" role="status"></p>
+    <h3 class="layers-title">Your meshes</h3>
+    <p class="hint">A mesh you add is chosen for the run automatically; click Use on another to change.</p>
+    <div class="scroll"><table id="mesh-list"><thead><tr><th>Name</th><th>Details</th><th>Added</th><th></th></tr></thead><tbody></tbody></table></div>
+    <input type="hidden" data-key="tube_mesh_name">
+    <p class="hint" id="mesh-summary"></p>
+    <label>Sample material <select data-key="tube_mesh_material"></select></label>
+    <p class="hint">Stored on this computer in <code>meshes_user/&lt;name&gt;/</code> only, with a checksum that is checked again before every run. A mesh may be restricted data: it is not sent anywhere and is not part of the source repository.</p>
+  </section>
+
+  <section class="card" id="objects-card">
+    <h2>2. Objects</h2>
+    <p class="hint">Each object is run in the environment on the left, one after another. Use Duplicate to try a variation.</p>
+    <div id="object-list"></div>
+    <div class="actions">
+      <button id="add-object" type="button" class="small">+ Add object</button>
+    </div>
+  </section>
+  </div>
+
+  <section class="card wide" id="check-card">
+    <h2>3. Check</h2>
+    <div id="verdict" class="verdict" role="status" aria-live="polite">Loading...</div>
+    <ul id="issues" class="issues"></ul>
+    <p id="estimate" class="hint"></p>
+
+    <details>
+      <summary>Manifest (JSON)</summary>
+      <p class="hint">This is what will be run: one run for each object. You can edit it by hand (it is used as written). The form follows your edits. Changing a form field rebuilds this text from the form.</p>
+      <textarea id="manifest" rows="14" spellcheck="false"></textarea>
+      <p id="json-mode" class="hint" hidden>Using your edited JSON; the form shows what it contains.</p>
+    </details>
+
+    <h2>4. Run</h2>
+    <label id="overwrite-wrap" class="inline" hidden>
+      <input type="checkbox" id="overwrite"> <span id="overwrite-text">Run folders with these names already exist. Overwrite them.</span>
+    </label>
+    <div class="actions">
+      <button id="run" type="button" disabled>Run</button>
+      <button id="cancel" type="button" hidden>Cancel run</button>
+    </div>
+    <p id="run-note" class="hint"></p>
+    <div id="results"></div>
+  </section>
+
+  <section class="card wide" id="materials-card">
+    <h2>Materials library</h2>
+    <p class="hint">Every material except air is defined here: the built-in foams and plates, and the ones you add. A run only refers to them by name. You can add two kinds: a <strong>table material</strong> (a name and four tables) or a <strong>perforated plate</strong> (a name, a hole diameter and a perforation). <strong>Table material:</strong> give it a name and four tables, one text file each, with two columns (frequency in Hz, then the value; the same frequencies in all four): the real and imaginary parts of the density (kg/m3) and of the bulk modulus (Pa). The loss must have the sign this solver uses: imaginary density 0 or negative, imaginary bulk modulus 0 or positive. The tables must cover every frequency you run (nothing is extrapolated). Your table materials can be used as layers in the impedance tube and as the foam of a slab, cylinder or sphere in the box.</p>
+    <label>Name <input id="mat-name" type="text" autocomplete="off" placeholder="for example my_foam"></label>
+    <div class="tile-grid">
+      <label class="file-tile" id="tile-rho_real">
+        <span class="tile-title">Density, real part</span>
+        <span class="tile-unit">kg/m³ &middot; a file like <code>rho_real.txt</code></span>
+        <span class="tile-file" id="matfile-rho_real">Click to choose, or drop a file here</span>
+        <button type="button" class="tile-clear small" id="matclear-rho_real" hidden>Remove</button>
+        <input id="mat-rho_real" type="file" accept=".txt,.csv,.dat,text/plain">
+      </label>
+      <label class="file-tile" id="tile-rho_imag">
+        <span class="tile-title">Density, imaginary part</span>
+        <span class="tile-unit">kg/m³ &middot; a file like <code>rho_imag.txt</code></span>
+        <span class="tile-file" id="matfile-rho_imag">Click to choose, or drop a file here</span>
+        <button type="button" class="tile-clear small" id="matclear-rho_imag" hidden>Remove</button>
+        <input id="mat-rho_imag" type="file" accept=".txt,.csv,.dat,text/plain">
+      </label>
+      <label class="file-tile" id="tile-K_real">
+        <span class="tile-title">Bulk modulus, real part</span>
+        <span class="tile-unit">Pa &middot; a file like <code>K_real.txt</code></span>
+        <span class="tile-file" id="matfile-K_real">Click to choose, or drop a file here</span>
+        <button type="button" class="tile-clear small" id="matclear-K_real" hidden>Remove</button>
+        <input id="mat-K_real" type="file" accept=".txt,.csv,.dat,text/plain">
+      </label>
+      <label class="file-tile" id="tile-K_imag">
+        <span class="tile-title">Bulk modulus, imaginary part</span>
+        <span class="tile-unit">Pa &middot; a file like <code>K_imag.txt</code></span>
+        <span class="tile-file" id="matfile-K_imag">Click to choose, or drop a file here</span>
+        <button type="button" class="tile-clear small" id="matclear-K_imag" hidden>Remove</button>
+        <input id="mat-K_imag" type="file" accept=".txt,.csv,.dat,text/plain">
+      </label>
+    </div>
+    <p id="mat-check" class="hint"></p>
+    <div class="actions"><button id="mat-add" type="button" disabled>Add material</button><button id="mat-clear" type="button" class="small">Clear the form</button></div>
+    <p id="mat-message" class="hint" role="status"></p>
+    <h3 class="layers-title">Add a perforated plate</h3>
+    <p class="hint">A plate that fills the impedance tube, with round holes. Give it a name, the hole diameter and the perforation (open area as a percent of the plate). Its thickness is set where you use it, as a layer. It is used in the impedance tube only, and its model has not been checked against measurements.</p>
+    <div class="row3">
+      <label>Name <input id="plate-name" type="text" autocomplete="off" placeholder="for example my_plate"></label>
+      <label>Hole diameter (mm) <input id="plate-hole" type="text" inputmode="decimal" placeholder="0.4"></label>
+      <label>Perforation (% open area) <input id="plate-perf" type="text" inputmode="decimal" placeholder="1"></label>
+    </div>
+    <div class="actions"><button id="plate-add" type="button">Add plate</button></div>
+    <p id="plate-message" class="hint" role="status"></p>
+    <h3 class="layers-title">Your materials</h3>
+    <div class="scroll"><table id="mat-list"><thead><tr><th>Name</th><th>Kind</th><th>Details</th><th>Added</th><th></th></tr></thead><tbody></tbody></table></div>
+    <h3 class="layers-title">Built-in materials</h3>
+    <div class="scroll"><table id="mat-builtin"><thead><tr><th>Name</th><th>Kind</th><th>Details</th></tr></thead><tbody></tbody></table></div>
+    <p class="hint">Stored on this computer in <code>materials_user/&lt;name&gt;/</code> (for a table material the four tables, a <code>material.xml</code> that reads them with <code>sample1D</code> for plain openCFS, and a record; for a plate the record). The built-in values are illustrative, not measured. The values are yours: Ampwave checks their form and the sign of the loss, not that they describe a real material. A material's run results say which tables they came from.</p>
+  </section>
+
+  <section class="card wide">
+    <h2>Recent runs <button id="refresh" type="button" class="small">Refresh</button></h2>
+    <div class="scroll"><table id="summary"><thead></thead><tbody></tbody></table></div>
+    <p class="hint">From <code>summary.csv</code>, newest first. To view a result in ParaView, open the <code>.cfs</code> file path shown after a run (see the ParaView guide).</p>
+  </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

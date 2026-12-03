@@ -1,0 +1,33 @@
+{
+  "_note": "Foam entries are ILLUSTRATIVE generic values for a rigid-frame equivalent-fluid (Delany-Bazley) model. They are not measured, not from a datasheet and not SharkNinja or vendor data. Replace with measured flow resistivity before relying on any foam result. Perforated-plate entries are ILLUSTRATIVE too: example hole sizes for the viscous hole model, not a product.",
+  "rigid": {
+    "kind": "rigid"
+  },
+  "foam_light": {
+    "kind": "delany_bazley",
+    "flow_resistivity_pa_s_m2": 6000,
+    "label": "Open-cell foam, light (illustrative sigma = 6,000 Pa.s/m2)"
+  },
+  "foam_medium": {
+    "kind": "delany_bazley",
+    "flow_resistivity_pa_s_m2": 15000,
+    "label": "Open-cell foam, medium (illustrative sigma = 15,000 Pa.s/m2)"
+  },
+  "foam_dense": {
+    "kind": "delany_bazley",
+    "flow_resistivity_pa_s_m2": 30000,
+    "label": "Open-cell foam, dense (illustrative sigma = 30,000 Pa.s/m2; outside the Delany-Bazley range below about 250 Hz)"
+  },
+  "plate_mpp_a": {
+    "kind": "perforated_plate",
+    "hole_diameter_m": 0.0004,
+    "perforation": 0.01,
+    "label": "Micro-perforated plate, 0.4 mm holes, 1% open (illustrative)"
+  },
+  "plate_mpp_b": {
+    "kind": "perforated_plate",
+    "hole_diameter_m": 0.0003,
+    "perforation": 0.02,
+    "label": "Micro-perforated plate, 0.3 mm holes, 2% open (illustrative)"
+  }
+}
